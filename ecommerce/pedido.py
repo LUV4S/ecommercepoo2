@@ -1,3 +1,6 @@
+from ecommerce.cupom import Cupom
+from ecommerce.estrategia_desconto import EstrategiaDesconto
+from ecommerce.estrategia_frete import EstrategiaFrete
 from ecommerce.item_pedido import ItemPedido
 from ecommerce.pagamento import Pagamento
 from ecommerce.status_pedido import StatusPedido
@@ -8,6 +11,7 @@ class Pedido:
         self._itens: list[ItemPedido] = []
         self._status = StatusPedido.CRIADO
         self._pagamento: Pagamento | None = None
+        self._cupom: Cupom | None = None
 
     @property
     def itens(self) -> list[ItemPedido]:
@@ -21,14 +25,38 @@ class Pedido:
     def pagamento(self) -> Pagamento | None:
         return self._pagamento
 
+    @property
+    def cupom(self) -> Cupom | None:
+        return self._cupom
+
     def adicionar_item(self, produto: "Produto", quantidade: int) -> None:
         if self._status != StatusPedido.CRIADO:
             raise ValueError("Não é possível adicionar itens a um pedido já finalizado")
         preco_no_momento = produto.preco
         self._itens.append(ItemPedido(produto, quantidade, preco_no_momento))
 
-    def calcular_total(self) -> float:
-        return sum(item.calcular_subtotal() for item in self._itens)
+    def aplicar_cupom(self, cupom: Cupom) -> None:
+        if not cupom.esta_valido():
+            raise ValueError(f"O cupom {cupom.codigo} está expirado.")
+        self._cupom = cupom
+
+    def calcular_total(self, estrategia_desconto: EstrategiaDesconto | None = None) -> float:
+        total = sum(item.calcular_subtotal() for item in self._itens)
+        if self._cupom is not None:
+            return self._cupom.calcular_desconto(total)
+        if estrategia_desconto is None:
+            return total
+        return estrategia_desconto.calcular(total)
+
+    def calcular_valor_final(
+        self, 
+        estrategia_desconto: EstrategiaDesconto | None = None, 
+        estrategia_frete: EstrategiaFrete | None = None
+    ) -> float:
+        total = self.calcular_total(estrategia_desconto)
+        if estrategia_frete is None:
+            return total
+        return total + estrategia_frete.calcular(total)
 
     def quantidade_itens(self) -> int:
         return len(self._itens)
